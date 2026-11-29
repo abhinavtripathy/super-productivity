@@ -8,8 +8,6 @@ export class NotePage extends BasePage {
   readonly notesSection: Locator;
   readonly notesList: Locator;
   readonly noteDialog: Locator;
-  readonly noteEditor: Locator;
-  readonly saveNoteBtn: Locator;
 
   constructor(page: Page, testPrefix: string = '') {
     super(page, testPrefix);
@@ -25,10 +23,6 @@ export class NotePage extends BasePage {
     this.notesList = page.locator('notes .notes, .notes-list');
     // Use dialog-fullscreen-markdown specifically as it's the note edit component
     this.noteDialog = page.locator('dialog-fullscreen-markdown');
-    this.noteEditor = markdownEditor(this.noteDialog);
-    this.saveNoteBtn = page.locator(
-      '#T-save-note, button:has(mat-icon:has-text("save"))',
-    );
   }
 
   /**
@@ -73,7 +67,8 @@ export class NotePage extends BasePage {
   }
 
   /**
-   * Adds a new note with the given content
+   * Adds a note through the inline editor at the top of the list. The editor
+   * opens with a `# ` heading; `content` replaces it as typed.
    */
   async addNote(content: string): Promise<void> {
     await this.ensureNotesVisible();
@@ -83,33 +78,29 @@ export class NotePage extends BasePage {
 
     // Move mouse away first to dismiss any tooltip, then click
     await this.page.mouse.move(0, 0);
-    await this.page.waitForTimeout(300);
     await this.addNoteBtn.click();
 
-    // Wait for dialog
-    await this.noteDialog.waitFor({ state: 'visible', timeout: 5000 });
+    await fillMarkdownEditor(this.newNoteEditor, content);
+    await this.commitInlineEdit(this.newNoteEditor);
+    await this.newNoteEditor.waitFor({ state: 'hidden', timeout: 5000 });
+  }
 
-    // Fill content
-    await fillMarkdownEditor(this.noteDialog, content);
+  /** The inline editor that "Add new note" opens above the list. */
+  get newNoteEditor(): Locator {
+    return this.page.locator('notes .new-note');
+  }
 
-    // Save
-    let saveBtn = this.page.locator('#T-save-note');
-    let saveBtnVisible = await saveBtn.isVisible({ timeout: 2000 }).catch(() => false);
+  /**
+   * Leaves an inline editor by moving focus away; it saves on blur. Escape
+   * also works on desktop, but on a phone it closes the notes panel too.
+   */
+  async commitInlineEdit(scope: Locator): Promise<void> {
+    await markdownEditor(scope).blur();
+  }
 
-    if (!saveBtnVisible) {
-      saveBtn = this.page.locator('button:has(mat-icon:has-text("save"))');
-      saveBtnVisible = await saveBtn.isVisible({ timeout: 2000 }).catch(() => false);
-    }
-
-    if (saveBtnVisible) {
-      await saveBtn.click();
-    } else {
-      // Fallback: use keyboard shortcut
-      await this.noteEditor.press('Control+Enter');
-    }
-
-    // Wait for dialog to close
-    await this.noteDialog.waitFor({ state: 'hidden', timeout: 5000 });
+  /** The inline editor of an existing note; only one can be open. */
+  get openNoteEditor(): Locator {
+    return this.page.locator('notes note inline-markdown');
   }
 
   /**
@@ -123,30 +114,33 @@ export class NotePage extends BasePage {
   }
 
   /**
-   * Edits a note's content
+   * Replaces a note's content in place: a click on the note opens its inline
+   * editor (desktop, unlocked note, no pending draft).
    */
   async editNote(note: Locator, newContent: string): Promise<void> {
-    // Click specifically on the markdown content area which has the editFullscreen handler
     await note.locator('.markdown-preview').click();
+    // Not scoped to `note`: a locator by the old text stops matching once the
+    // text changes.
+    const editor = this.openNoteEditor;
+    await fillMarkdownEditor(editor, newContent);
+    await this.commitInlineEdit(editor);
+    await editor.waitFor({ state: 'hidden', timeout: 5000 });
+  }
 
-    // Wait for dialog
+  /** Opens a note in the fullscreen editor via its menu. */
+  async openFullscreen(note: Locator): Promise<void> {
+    await this.clickNoteMenuItem(note, 'fullscreen');
     await this.noteDialog.waitFor({ state: 'visible', timeout: 5000 });
+  }
 
-    // Clear and fill new content
-    await fillMarkdownEditor(this.noteDialog, newContent);
-
-    // Save
-    let saveBtn = this.page.locator('#T-save-note');
-    const saveBtnVisible = await saveBtn.isVisible({ timeout: 2000 }).catch(() => false);
-
-    if (!saveBtnVisible) {
-      saveBtn = this.page.locator('button:has(mat-icon:has-text("save"))');
-    }
-
-    await saveBtn.click();
-
-    // Wait for dialog to close
-    await this.noteDialog.waitFor({ state: 'hidden', timeout: 5000 });
+  /** Clicks the note menu entry whose icon has the given ligature. */
+  async clickNoteMenuItem(note: Locator, icon: string): Promise<void> {
+    await note.hover();
+    await note.locator('button:has(mat-icon:has-text("more_vert"))').click();
+    await this.page
+      .locator('.mat-mdc-menu-content button')
+      .filter({ has: this.page.locator(`mat-icon:text-is("${icon}")`) })
+      .click();
   }
 
   /**

@@ -1,7 +1,7 @@
 import { Note, NoteState } from '../note.model';
 import { WorkContextType } from '../../work-context/work-context.model';
 import { updateNote, updateNoteOrder } from './note.actions';
-import { noteReducer } from './note.reducer';
+import { noteReducer, selectArchivedNotes } from './note.reducer';
 
 describe('noteReducer Today ordering', () => {
   const note = (id: string, isPinnedToToday: boolean): Note => ({
@@ -85,5 +85,28 @@ describe('noteReducer Today ordering', () => {
         }),
       ),
     ).toBe(baseline);
+  });
+});
+
+describe('selectArchivedNotes', () => {
+  const note = (id: string, created: number, isArchived?: boolean): Note => ({
+    id,
+    projectId: 'project',
+    isPinnedToToday: false,
+    content: id,
+    created,
+    modified: created,
+    isArchived,
+  });
+
+  it('lists only archived notes, newest first', () => {
+    const notes = [
+      note('old', 1, true),
+      note('active', 2),
+      note('new', 3, true),
+      note('unarchived', 4, false),
+    ];
+
+    expect(selectArchivedNotes.projector(notes).map((n) => n.id)).toEqual(['new', 'old']);
   });
 });

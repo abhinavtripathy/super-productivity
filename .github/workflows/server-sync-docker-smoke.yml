@@ -1,0 +1,59 @@
+name: Server Folder Sync Docker Smoke Test
+
+# Builds docker-compose.server-sync.yaml (web app + WebDAV server) and checks
+# the sync path through the app's /webdav/ proxy: prefilled settings, login,
+# writes landing in the host folder, If-Match conflicts and large files.
+on:
+  pull_request:
+    paths:
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'docker-compose.server-sync.yaml'
+      - 'docker-entrypoint.sh'
+      - 'docker/server-folder-webdav/**'
+      - 'nginx/**'
+      - '.github/workflows/server-sync-docker-smoke.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'docker-compose.server-sync.yaml'
+      - 'docker-entrypoint.sh'
+      - 'docker/server-folder-webdav/**'
+      - 'nginx/**'
+      - '.github/workflows/server-sync-docker-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      WEBDAV_PASSWORD: ci-smoke-password
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and start the stack
+        run: docker compose -f docker-compose.server-sync.yaml up -d --build --wait
+
+      - name: Run smoke test
+        run: docker/server-folder-webdav/smoke-test.sh
+
+      - name: Show container logs
+        if: failure()
+        run: docker compose -f docker-compose.server-sync.yaml logs
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose -f docker-compose.server-sync.yaml down
