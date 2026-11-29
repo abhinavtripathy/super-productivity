@@ -677,6 +677,18 @@ describe('SearchPageComponent', () => {
     expect(latestResults[0].isNote).toBe(true);
   }));
 
+  it('should find archived notes and mark them as archived', fakeAsync(() => {
+    notes$.next([
+      { id: 'n1', content: 'Kickoff meeting', created: 1000, isArchived: true } as Note,
+      { id: 'n2', content: 'Kickoff follow-up', created: 2000 } as Note,
+    ]);
+    initAndFlush();
+    typeAndFlush('kickoff');
+    const byId = Object.fromEntries(latestResults.map((r) => [r.id, r]));
+    expect(byId['n1'].isArchivedNote).toBe(true);
+    expect(byId['n2'].isArchivedNote).toBe(false);
+  }));
+
   it('should navigate to note correctly in navigateToItem', fakeAsync(() => {
     const item = {
       id: 'n1',
