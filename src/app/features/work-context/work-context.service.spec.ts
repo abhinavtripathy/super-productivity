@@ -27,6 +27,8 @@ import {
   selectActiveWorkContext,
 } from './store/work-context.selectors';
 import { allDataWasLoaded } from '../../root-store/meta/all-data-was-loaded.actions';
+import { Note } from '../note/note.model';
+import { NOTE_FEATURE_NAME } from '../note/store/note.reducer';
 
 describe('WorkContextService - undoneTasks$ filtering', () => {
   let tagServiceMock: jasmine.SpyObj<TagService>;
@@ -860,6 +862,31 @@ describe('WorkContextService - activeWorkContext$ distinctUntilChanged', () => {
     expect(moved[0]).toBe(added[2]);
     expect(moved[1]).toBe(a);
     expect(moved[2]).toBe(b);
+  });
+  it('leaves archived notes out of the active context notes', async () => {
+    const note = (id: string, isArchived?: boolean): Note =>
+      ({ id, projectId: 'P', content: id, created: 1, modified: 1, isArchived }) as Note;
+    const notes = [note('active'), note('archived', true), note('unarchived', false)];
+    store.setState({
+      workContext: { activeId: TODAY_TAG.id, activeType: 'TAG' },
+      tag: { entities: {}, ids: [] },
+      project: { entities: {}, ids: [] },
+      task: { entities: {}, ids: [] },
+      [NOTE_FEATURE_NAME]: {
+        ids: notes.map((n) => n.id),
+        entities: Object.fromEntries(notes.map((n) => [n.id, n])),
+        todayOrder: [],
+      },
+    });
+    store.overrideSelector(selectActiveWorkContext, {
+      ...CTX1,
+      noteIds: notes.map((n) => n.id),
+    });
+    store.refreshState();
+
+    const shown = await firstValueFrom(service.notes$);
+
+    expect(shown.map((n) => n.id)).toEqual(['active', 'unarchived']);
   });
 });
 

@@ -61,8 +61,7 @@ test.describe('Note draft discard recovery (#8982)', () => {
 
     // --- Open the note and type, so the debounce checkpoints a draft ----------
     const note = notePage.getNoteByContent(original);
-    await note.locator('.markdown-preview').click();
-    await notePage.noteDialog.waitFor({ state: 'visible' });
+    await notePage.openFullscreen(note);
 
     const dialog = page.locator('dialog-fullscreen-markdown');
     await fillMarkdownEditor(dialog, typed);
@@ -98,8 +97,7 @@ test.describe('Note draft discard recovery (#8982)', () => {
       .toBe(0);
 
     // --- Reopen: the editor must NOT be seeded with the discarded text --------
-    await note.locator('.markdown-preview').click();
-    await notePage.noteDialog.waitFor({ state: 'visible' });
+    await notePage.openFullscreen(note);
     // Read as text, not as a value: the editor is a contenteditable (#9910).
     await expect(markdownEditor(dialog)).toHaveText(original);
 
@@ -128,8 +126,7 @@ test.describe('Note draft discard recovery (#8982)', () => {
     await notePage.addNote(original);
 
     const note = notePage.getNoteByContent(original);
-    await note.locator('.markdown-preview').click();
-    await notePage.noteDialog.waitFor({ state: 'visible' });
+    await notePage.openFullscreen(note);
     await fillMarkdownEditor(page.locator('dialog-fullscreen-markdown'), typed);
 
     await expect
@@ -142,7 +139,8 @@ test.describe('Note draft discard recovery (#8982)', () => {
 
     // The note itself never changed...
     expect(await notePage.noteExists(original)).toBe(true);
-    // ...and reopening offers the unsaved text back for recovery.
+    // ...and reopening offers the unsaved text back for recovery. A plain click
+    // is enough: with a draft waiting it skips the inline editor.
     const noteAfterReload = notePage.getNoteByContent(original);
     await noteAfterReload.locator('.markdown-preview').click();
     await notePage.noteDialog.waitFor({ state: 'visible' });

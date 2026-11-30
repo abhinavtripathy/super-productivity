@@ -324,6 +324,98 @@ describe('NoteComponent draft lifecycle', () => {
     });
   });
 
+  describe('inline editing', () => {
+    const clickPreview = (target: HTMLElement = document.createElement('p')): void =>
+      component.onContentClick({
+        target,
+        currentTarget: document.createElement('div'),
+      } as unknown as MouseEvent);
+
+    let editingEvents: boolean[];
+
+    beforeEach(() => {
+      editingEvents = [];
+      component.editingChange.subscribe((v) => editingEvents.push(v));
+    });
+
+    it('edits in place on a plain click, without the fullscreen editor', () => {
+      clickPreview();
+
+      expect(component.isEditingInline()).toBe(true);
+      expect(editingEvents).toEqual([true]);
+      expect(isFullscreenDialogOpened()).toBe(false);
+    });
+
+    it('ignores clicks on links', () => {
+      clickPreview(document.createElement('a'));
+
+      expect(component.isEditingInline()).toBe(false);
+      expect(matDialog.open).not.toHaveBeenCalled();
+    });
+
+    it('opens the fullscreen editor for a locked note', async () => {
+      component.noteSet = { ...NOTE, isLock: true };
+
+      clickPreview();
+      await flushCloseHandler();
+
+      expect(component.isEditingInline()).toBe(false);
+      expect(isFullscreenDialogOpened()).toBe(true);
+    });
+
+    // The fullscreen editor owns the "restore draft?" prompt.
+    it('opens the fullscreen editor when a draft is waiting', async () => {
+      localDraftService.loadDraft.and.returnValue(draftOf('draft', NOTE.content));
+
+      clickPreview();
+      await flushCloseHandler();
+
+      expect(component.isEditingInline()).toBe(false);
+      expect(matDialog.open).toHaveBeenCalled();
+    });
+
+    it('saves inline changes only when the text differs', () => {
+      component.onInlineChanged(NOTE.content);
+      component.onInlineChanged('new text');
+
+      expect(noteService.update.calls.allArgs()).toEqual([
+        [NOTE.id, { content: 'new text' }],
+      ]);
+    });
+
+    it('reports the end of editing once', () => {
+      clickPreview();
+
+      component.stopInlineEdit();
+      component.stopInlineEdit();
+
+      expect(editingEvents).toEqual([true, false]);
+    });
+  });
+
+  describe('toggleArchived', () => {
+    beforeEach(() => {
+      noteService.setArchived = jasmine.createSpy('setArchived');
+    });
+
+    it('archives an active note and closes the inline editor', () => {
+      component.isEditingInline.set(true);
+
+      component.toggleArchived();
+
+      expect(noteService.setArchived).toHaveBeenCalledOnceWith(NOTE.id, true);
+      expect(component.isEditingInline()).toBe(false);
+    });
+
+    it('unarchives an archived note', () => {
+      component.noteSet = { ...NOTE, isArchived: true };
+
+      component.toggleArchived();
+
+      expect(noteService.setArchived).toHaveBeenCalledOnceWith(NOTE.id, false);
+    });
+  });
+
   describe('removeNote', () => {
     it('clears the draft along with the note', () => {
       component.removeNote();
