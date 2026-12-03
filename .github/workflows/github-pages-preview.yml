@@ -1,0 +1,79 @@
+name: GitHub Pages Preview
+
+# Publishes the web build of master to https://<owner>.github.io/<repo>/ for
+# testing on any device. Needs Settings → Pages → Source: "GitHub Actions".
+# Dummy data: open #/config?importFromUrl=<site>/dummy-data.json (see the
+# job summary for the full link).
+on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never cancel a deploy halfway; the next push queues behind it.
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node Dependencies
+        uses: ./.github/actions/setup-deps
+
+      - name: Generate environment file
+        run: npm run env
+
+      # Project pages are served from /<repo>/, not the domain root.
+      - name: Build Frontend for Web
+        run: npm run buildFrontend:prodWeb -- --base-href "/${{ github.event.repository.name }}/"
+
+      - name: Add dummy data
+        run: cp .github/pages-preview/dummy-data.json dist/browser/dummy-data.json
+
+      - name: Configure Pages
+        id: pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      - name: Write job summary
+        env:
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          DATA_URL=$(node -p 'encodeURIComponent(process.argv[1])' "$SITE_URL/dummy-data.json")
+          {
+            echo "### GitHub Pages preview"
+            echo "- App: $SITE_URL/"
+            echo "- Load dummy data (replaces this browser's data): $SITE_URL/#/config?importFromUrl=$DATA_URL"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: dist/browser
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
